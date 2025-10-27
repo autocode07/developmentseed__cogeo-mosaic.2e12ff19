@@ -17,41 +17,57 @@ from cogeo_mosaic.mosaic import MosaicJSON
 @attr.s
 class FileBackend(BaseBackend):
     """Local File Backend Adapter"""
+    _backend_name = 'File'
 
-    _backend_name = "File"
-
-    def write(self, overwrite: bool = False):
+    def write(self, overwrite: bool=False):
         """Write mosaicjson document to a file."""
-        if not overwrite and pathlib.Path(self.input).exists():
-            raise MosaicExistsError("Mosaic file already exist, use `overwrite=True`.")
-
-        body = self.mosaic_def.model_dump_json(exclude_none=True)
-        with open(self.input, "wb") as f:
-            try:
-                if self.input.endswith(".gz"):
-                    f.write(_compress_gz_json(body))
-                else:
-                    f.write(body.encode("utf-8"))
-            except Exception as e:
-                exc = _FILE_EXCEPTIONS.get(e, MosaicError)  # type: ignore
-                raise exc(str(e)) from e
-
-    @cached(  # type: ignore
-        TTLCache(maxsize=cache_config.maxsize, ttl=cache_config.ttl),
-        key=lambda self: hashkey(self.input),
-    )
-    def _read(self) -> MosaicJSON:  # type: ignore
-        """Get mosaicjson document."""
+        if not self.mosaic:
+            raise MosaicError("No mosaic data to write")
+        
+        path = pathlib.Path(self.input)
+        
+        if path.exists() and not overwrite:
+            raise MosaicExistsError(f"Mosaic file '{path}' already exists")
+        
+        # Create parent directories if they don't exist
+        path.parent.mkdir(parents=True, exist_ok=True)
+        
+        # Convert mosaic to dict for serialization
+        mosaic_dict = self.mosaic.dict()
+        
         try:
-            with open(self.input, "rb") as f:
-                body = f.read()
+            if str(path).endswith('.gz'):
+                # Write compressed JSON
+                data = _compress_gz_json(mosaic_dict)
+                with open(path, 'wb') as f:
+                    f.write(data)
+            else:
+                # Write regular JSON
+                with open(path, 'w') as f:
+                    json.dump(mosaic_dict, f)
         except Exception as e:
-            exc = _FILE_EXCEPTIONS.get(e, MosaicError)  # type: ignore
-            raise exc(str(e)) from e
+            raise MosaicError(f"Failed to write mosaic file: {e}")
 
-        self._file_byte_size = len(body)
-
-        if self.input.endswith(".gz"):
-            body = _decompress_gz(body)
-
-        return MosaicJSON(**json.loads(body))
+    @cached(TTLCache(maxsize=cache_config.maxsize, ttl=cache_config.ttl),
+        key=lambda self: hashkey(self.input))
+    def _read(self) -> MosaicJSON:
+        """Get mosaicjson document."""
+        path = pathlib.Path(self.input)
+        
+        try:
+            if str(path).endswith('.gz'):
+                # Read compressed JSON
+                with open(path, 'rb') as f:
+                    data = f.read()
+                mosaic_dict = _decompress_gz(data)
+            else:
+                # Read regular JSON
+                with open(path, 'r') as f:
+                    mosaic_dict = json.load(f)
+            
+            return MosaicJSON(**mosaic_dict)
+            
+        except _FILE_EXCEPTIONS as e:
+            raise MosaicError(f"Failed to read mosaic file '{path}': {e}")
+        except json.JSONDecodeError as e:
+            raise MosaicError(f"Invalid JSON in mosaic file '{path}': {e}")

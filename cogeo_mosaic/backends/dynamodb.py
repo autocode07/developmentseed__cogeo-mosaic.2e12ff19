@@ -39,7 +39,7 @@ except ImportError:  # pragma: nocover
 
 
 @attr.s
-class DynamoDBBackend(BaseBackend):
+class DynamoDBBackend():
     """DynamoDB Backend Adapter."""
 
     client: Any = attr.ib(default=None)

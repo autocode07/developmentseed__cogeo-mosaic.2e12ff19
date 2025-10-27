@@ -385,7 +385,61 @@ class BaseBackend(BaseReader):
 
     def preview(self):
         """PlaceHolder for BaseReader.preview."""
-        raise NotImplementedError
+        """Create a preview of the mosaic."""
+        from rio_tiler.utils import render
+    
+        # Use minzoom for preview to get a reasonable overview
+        zoom = self.minzoom
+    
+        # Get the TMS used by the mosaic
+        mosaic_tms = self.mosaic_def.tilematrixset or WEB_MERCATOR_TMS
+    
+        # Convert bounds to the mosaic's TMS if needed
+        bounds = self.bounds
+        if self.crs != mosaic_tms.rasterio_geographic_crs:
+            bounds = transform_bounds(
+                self.crs,
+                mosaic_tms.rasterio_geographic_crs,
+                *bounds
+            )
+    
+        # Calculate tiles that cover the bounds at the preview zoom level
+        ul_tile = mosaic_tms.tile(bounds[0], bounds[3], zoom)  # upper-left
+        lr_tile = mosaic_tms.tile(bounds[2], bounds[1], zoom)  # lower-right
+    
+        # If only one tile covers the area, return that tile
+        if ul_tile == lr_tile:
+            try:
+                img, assets = self.tile(ul_tile.x, ul_tile.y, ul_tile.z)
+                return img
+            except NoAssetFoundError:
+                # Return empty ImageData if no assets found
+                from rio_tiler.models import ImageData
+                import numpy as np
+                return ImageData(
+                    array=np.array([], dtype="uint8").reshape(0, 0, 0),
+                    bounds=bounds,
+                    crs=self.crs,
+                )
+    
+        # For multiple tiles, we'll use the first available tile as preview
+        # This is a simplified approach - a full implementation might mosaic multiple tiles
+        for x in range(ul_tile.x, lr_tile.x + 1):
+            for y in range(ul_tile.y, lr_tile.y + 1):
+                try:
+                    img, assets = self.tile(x, y, zoom)
+                    return img
+                except NoAssetFoundError:
+                    continue
+    
+        # If no tiles found, return empty ImageData
+        from rio_tiler.models import ImageData
+        import numpy as np
+        return ImageData(
+            array=np.array([], dtype="uint8").reshape(0, 0, 0),
+            bounds=bounds,
+            crs=self.crs,
+        )
 
     def part(self):
         """PlaceHolder for BaseReader.part."""

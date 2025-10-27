@@ -353,11 +353,19 @@ class SQLiteBackend(BaseBackend):
     def _mosaic_exists(self) -> bool:
         """Check if the mosaic Table already exists."""
         with self.db:
-            count = self.db.execute(
-                "SELECT count(*) FROM sqlite_master WHERE type='table' AND name=?;",
+            # Check if metadata entry exists
+            metadata_row = self.db.execute(
+                f"SELECT name FROM {self._metadata_table} WHERE name=?;",
                 (self.mosaic_name,),
             ).fetchone()
-        return count[0] == 1
+        
+            # Check if the actual mosaic table exists
+            table_row = self.db.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name=?;",
+                (self.mosaic_name,),
+            ).fetchone()
+        
+            return metadata_row is not None and table_row is not None
 
     def delete(self):
         """Delete a mosaic."""

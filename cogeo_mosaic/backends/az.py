@@ -61,7 +61,7 @@ class ABSBackend(BaseBackend):
         if self.key.endswith(".gz"):
             body = _compress_gz_json(mosaic_doc)
         else:
-            body = mosaic_doc.encode("utf-8")
+            pass
 
         self._put_object(self.key, self.container, body, **kwargs)
 

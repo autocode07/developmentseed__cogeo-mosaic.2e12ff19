@@ -22,8 +22,6 @@ class FileBackend(BaseBackend):
 
     def write(self, overwrite: bool = False):
         """Write mosaicjson document to a file."""
-        if not overwrite and pathlib.Path(self.input).exists():
-            raise MosaicExistsError("Mosaic file already exist, use `overwrite=True`.")
 
         body = self.mosaic_def.model_dump_json(exclude_none=True)
         with open(self.input, "wb") as f:
